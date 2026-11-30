@@ -36,6 +36,8 @@ from .station import (LoopbackLink, MasterSerialLink, SlaveServer,
 C_BG, C_PANEL, C_LINE = "#eef1f6", "#ffffff", "#d7dde8"
 C_ACCENT, C_ACCENT2 = "#0f766e", "#115e59"
 C_GREEN, C_RED, C_ORANGE = "#16a34a", "#dc2626", "#ea580c"
+# ---- 闸位配色(与上位机一致): 合闸=红, 分闸=绿, 脱扣=暗红 ----
+C_SEAT_ON, C_SEAT_OFF, C_SEAT_TRIP = "#dc2626", "#16a34a", "#b91c1c"
 C_GRAY, C_MUTED, C_TEXT = "#475569", "#94a3b8", "#0f172a"
 C_VALUE_BG = "#f1f5f9"
 
@@ -85,6 +87,15 @@ def apply_theme(root):
     style.configure("Danger.TButton", background=C_RED, foreground="#ffffff")
     style.map("Danger.TButton",
               background=[("pressed", "#b91c1c"), ("active", "#b91c1c")])
+    # 闸位操作按钮: 合闸=红 / 分闸=绿(与面板信号灯、上位机显示一致)
+    style.configure("SeatOn.TButton", background=C_SEAT_ON,
+                    foreground="#ffffff")
+    style.map("SeatOn.TButton",
+              background=[("pressed", "#b91c1c"), ("active", "#b91c1c")])
+    style.configure("SeatOff.TButton", background=C_SEAT_OFF,
+                    foreground="#ffffff")
+    style.map("SeatOff.TButton",
+              background=[("pressed", "#15803d"), ("active", "#15803d")])
     style.configure("TNotebook", background=C_BG, borderwidth=0)
     style.configure("TNotebook.Tab", padding=(16, 7), font=(font, 10))
     style.map("TNotebook.Tab",
@@ -504,7 +515,7 @@ class App(tk.Tk):
         self.var_dev_prot = tk.StringVar(value="投入")
         cells = (("设备地址", self.var_dev_addr, C_TEXT),
                  ("通信接口", self.var_dev_link, C_ACCENT),
-                 ("闸位状态", self.var_dev_state, C_GREEN),
+                 ("闸位状态", self.var_dev_state, C_SEAT_ON),
                  ("剩余电流", self.var_dev_res, C_TEXT),
                  ("累计跳闸", self.var_dev_trip, C_TEXT),
                  ("保护功能", self.var_dev_prot, C_TEXT))
@@ -513,9 +524,11 @@ class App(tk.Tk):
             ttk.Label(strip, text=name, style="CardMuted.TLabel",
                       font=(self.FONT, 8)).grid(row=0, column=c,
                                                 sticky="w", padx=(2, 0))
-            tk.Label(strip, textvariable=var, bg=C_PANEL, fg=color,
-                     font=(self.FONT, 11, "bold"), anchor="w").grid(
-                row=1, column=c, sticky="w", padx=(2, 0))
+            val = tk.Label(strip, textvariable=var, bg=C_PANEL, fg=color,
+                           font=(self.FONT, 11, "bold"), anchor="w")
+            val.grid(row=1, column=c, sticky="w", padx=(2, 0))
+            if name == "闸位状态":          # 颜色随闸位变化(合闸红/分闸绿)
+                self.lbl_dev_state = val
 
         # ---- 右侧操作栏 ----
         right = ttk.Frame(f, width=344)
@@ -528,10 +541,10 @@ class App(tk.Tk):
         op.pack(fill=tk.X)
         op.columnconfigure(0, weight=1, uniform="op")
         op.columnconfigure(1, weight=1, uniform="op")
-        ttk.Button(op, text="合闸 (I)",
+        ttk.Button(op, text="合闸 (I)", style="SeatOn.TButton",
                    command=lambda: self._panel_command("close")).grid(
             row=0, column=0, sticky="ew", padx=(0, 4), pady=2)
-        ttk.Button(op, text="分闸 (O)", style="Danger.TButton",
+        ttk.Button(op, text="分闸 (O)", style="SeatOff.TButton",
                    command=lambda: self._panel_command("open")).grid(
             row=0, column=1, sticky="ew", padx=(4, 0), pady=2)
         ttk.Button(op, text="试验 (T)", style="Secondary.TButton",
@@ -1143,7 +1156,7 @@ class App(tk.Tk):
             self.lbl[key] = val
         card.columnconfigure(1, weight=1)
 
-        seat = tk.Label(card, text="合闸", bg=C_GREEN, fg="#ffffff",
+        seat = tk.Label(card, text="合闸", bg=C_SEAT_ON, fg="#ffffff",
                         font=(self.FONT, 16, "bold"), padx=18, pady=6)
         seat.grid(row=len(rows) + 1, column=0, columnspan=3,
                   sticky="ew", pady=(12, 4))
@@ -1427,11 +1440,17 @@ class App(tk.Tk):
         reason = s["reason"] & 0x1F
         if s["switch"]:
             self.var_dev_state.set("合闸 ON")
+            self.lbl_dev_state.configure(fg=C_SEAT_ON)
+            self.lbl_seat.configure(text="合  闸", bg=C_SEAT_ON)
         elif reason in TRIP_REASONS:
             self.var_dev_state.set("脱扣 · %s"
                                    % REASON_TABLE.get(reason, "%02XH" % reason))
+            self.lbl_dev_state.configure(fg=C_SEAT_TRIP)
+            self.lbl_seat.configure(text="脱  扣", bg=C_SEAT_TRIP)
         else:
             self.var_dev_state.set("分闸 OFF")
+            self.lbl_dev_state.configure(fg=C_SEAT_OFF)
+            self.lbl_seat.configure(text="分  闸", bg=C_SEAT_OFF)
         self.var_dev_res.set("%.0f mA / 额定 %d mA"
                              % (s["residual"], s["rated_res"]))
         self.var_dev_trip.set("%d 次" % s.get("trip_total", 0))
@@ -1448,10 +1467,6 @@ class App(tk.Tk):
             self.lbl[key].configure(text=text)
         self.lbl["reason"].configure(
             text=T.decode_status1(s["status1"]).split("原因=")[-1])
-        if s["switch"]:
-            self.lbl_seat.configure(text="合  闸", bg=C_GREEN)
-        else:
-            self.lbl_seat.configure(text="分  闸", bg=C_RED)
         self.var_rx.set("收帧 %d / 应答 %d" % (s["rx"], s["tx"]))
         self.var_stats.set("收帧 %d / 应答 %d / 校验错 %d / 丢弃 %d"
                            % (s["rx"], s["tx"], s["cs_err"], s["drop"]))

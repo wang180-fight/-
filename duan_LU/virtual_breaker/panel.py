@@ -23,6 +23,10 @@ PHASES = (("A", "#d97706"), ("B", "#16a34a"), ("C", "#dc2626"),
           ("N", "#1d4ed8"))
 LAMP_COLORS = ("#d97706", "#16a34a", "#dc2626")
 
+# ---- 闸位配色: 与上位机 / DL/T 645 显示习惯一致 ----
+# 合闸(闭合/带电) = 红, 分闸(断开/失电) = 绿, 脱扣 = 橙(手柄停在"脱扣"位)
+SEAT_ON, SEAT_OFF, SEAT_TRIP = "#dc2626", "#16a34a", "#f59e0b"
+
 
 class BreakerPanel(tk.Canvas):
     """一台可操作的虚拟断路器(实物外观)。"""
@@ -289,12 +293,13 @@ class BreakerPanel(tk.Canvas):
         for i in range(3):
             L(400, hy + 44 + i * 8, 444, hy + 44 + i * 8,
               fill="#2a3037", width=lw(1.6))
+        # 手柄上的状态点: 合闸=红, 脱扣=橙, 分闸=绿(与指示灯/上位机一致)
         if switch:
-            O(414, hy + 12, 430, hy + 28, fill="#16a34a", outline="#ffffff")
+            O(414, hy + 12, 430, hy + 28, fill=SEAT_ON, outline="#ffffff")
         elif tripped:
-            O(414, hy + 12, 430, hy + 28, fill="#f59e0b", outline="#ffffff")
+            O(414, hy + 12, 430, hy + 28, fill=SEAT_TRIP, outline="#ffffff")
         else:
-            O(414, hy + 12, 430, hy + 28, fill="#94a3b8", outline="#ffffff")
+            O(414, hy + 12, 430, hy + 28, fill=SEAT_OFF, outline="#ffffff")
         self._zone("handle", 366, 176, 472, 424)
 
         # ---- 脱扣指示窗 ----
@@ -318,14 +323,14 @@ class BreakerPanel(tk.Canvas):
         TX(530, 286, "IΔ %4.0f / %d mA" % (residual, rated), 8,
            fill="#fde68a", anchor="w", family="Consolas")
         TX(530, 306, st, 8, "bold",
-           "#fca5a5" if tripped else "#7ef2c8", anchor="w")
+           "#fca5a5" if (switch or tripped) else "#7ef2c8", anchor="w")
 
         # ---- 指示灯 ----
         leds = [
             ("电源", running, "#16a34a"),
             ("运行", running, "#22c55e"),
-            ("合闸", switch, "#dc2626"),
-            ("跳闸", tripped, "#f59e0b"),
+            ("合闸", switch, SEAT_ON),
+            ("跳闸", tripped, SEAT_TRIP),
             ("漏电", running and residual >= rated * 0.9, "#eab308"),
             ("故障", tripped, "#dc2626"),
         ]
@@ -341,9 +346,10 @@ class BreakerPanel(tk.Canvas):
 
 
         # ---- 操作按钮 ----
+        # 与信号灯/上位机统一: 合闸(I)=红, 分闸(O)=绿, 试验=橙, 复位=灰白
         buttons = [
-            ("btn_close", 392, "I", "合闸", "#16a34a", "#ffffff"),
-            ("btn_open", 462, "O", "分闸", "#dc2626", "#ffffff"),
+            ("btn_close", 392, "I", "合闸", SEAT_ON, "#ffffff"),
+            ("btn_open", 462, "O", "分闸", SEAT_OFF, "#ffffff"),
             ("btn_test", 532, "T", "试验", "#f59e0b", "#ffffff"),
             ("btn_reset", 602, "R", "复位", "#e2e8f0", "#334155"),
         ]
